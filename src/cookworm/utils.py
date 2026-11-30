@@ -38,6 +38,7 @@ import os.path as op
 from pathlib import Path
 import platform
 import re
+import sys
 import warnings
 import nltk
 from nltk.corpus import wordnet
@@ -57,7 +58,9 @@ WHITESPACE_PATTERN = re.compile(r"\s+")
 # Note: Without internet, nltk.download will quietly fail and return False.
 # With internet, it will return True even if we already had wordnet.
 # Only print info if we fail to connect
-nltk.download("wordnet", quiet=True)
+# The bundled app carries wordnet inside, so it never needs to download it.
+if not getattr(sys, "frozen", False):
+    nltk.download("wordnet", quiet=True)
 try:
     WORD_POS = {
         wordnet.NOUN: "n.",

@@ -19,7 +19,7 @@ limitations under the License.
 
 S.D.G."""
 
-from os import path as op
+from os import environ, path as op
 from queue import Queue
 import sys
 import threading
@@ -37,6 +37,37 @@ from . import info
 
 # The path of the script file's containing folder
 OP_PATH = op.dirname(__file__)
+
+
+
+def open_link(url: str) -> bool:
+    """Open a link in the web browser
+
+    Args:
+        url (str): The link to open.
+
+    Returns:
+        opened (bool): Whether a browser was started."""
+
+    # A bundled Linux program starts with its own libraries first on
+    # LD_LIBRARY_PATH, and the browser would inherit that and break.
+    # Put back what the user had before we started, just for the launch.
+    if not (sys.platform.startswith("linux") and getattr(sys, "frozen", False)):
+        return webbrowser.open(url)
+
+    ours = environ.get("LD_LIBRARY_PATH")
+    if "LD_LIBRARY_PATH_ORIG" in environ:
+        environ["LD_LIBRARY_PATH"] = environ["LD_LIBRARY_PATH_ORIG"]
+    else:
+        environ.pop("LD_LIBRARY_PATH", None)
+    try:
+        return webbrowser.open(url)
+    finally:
+        if ours is None:
+            environ.pop("LD_LIBRARY_PATH", None)
+        else:
+            environ["LD_LIBRARY_PATH"] = ours
+
 
 # Miscellanious GUI settings
 WINDOW_TITLE = info.PROGRAM_NAME
@@ -108,7 +139,7 @@ class AboutDialogue(tk.Toplevel):
         )
         self.license_link.grid(row=0, column=1, sticky=tk.NSEW)
         self.license_link.bind(
-            "<Button-1>", lambda e: webbrowser.open(info.URL.license)
+            "<Button-1>", lambda e: open_link(info.URL.license)
         )
         self.license_frame.columnconfigure(0, weight=1)
         self.license_frame.columnconfigure(1, weight=1)
@@ -123,7 +154,7 @@ class AboutDialogue(tk.Toplevel):
         )
         self.homepage_link.grid(row=4, sticky=tk.EW, padx=10, pady=5)
         self.homepage_link.bind(
-            "<Button-1>", lambda e: webbrowser.open(info.URL.homepage))
+            "<Button-1>", lambda e: open_link(info.URL.homepage))
 
         # Credit to Whom it is always due
         ttk.Label(self, text="S.D.G.").grid(row=5, padx=10, pady=10)
@@ -331,12 +362,12 @@ class Editor(tk.Tk):
         self.help_menu.add_command(
             label="📖 How to use",
             foreground=theme.COLORS["link_blue"],
-            command=lambda: webbrowser.open(info.URL.how_to_use),
+            command=lambda: open_link(info.URL.how_to_use),
         )
         self.help_menu.add_command(
             label="⁉️ Report an issue",
             foreground=theme.COLORS["link_blue"],
-            command=lambda: webbrowser.open(info.URL.report_issue),
+            command=lambda: open_link(info.URL.report_issue),
         )
 
         self.menubar.add_cascade(
