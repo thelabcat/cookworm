@@ -1,13 +1,15 @@
-"""Build the Cookworm Windows EXE with PyInstaller.
+"""Build the Cookworm Windows EXE or Linux executable with PyInstaller.
 
 Usage (from the repo root, with the app, PyInstaller and the NLTK wordnet
 dictionary already installed):
 
     python .github/scripts/build_exe.py cookworm-win-x86_64
+    python .github/scripts/build_exe.py cookworm-linux-x86_64
 
-The EXE lands in dist-exe/. Everything the app needs is bundled so it runs
-with no internet: the window icon, the English word frequency list, and the
-NLTK wordnet dictionary.
+The file lands in dist-exe/ (leave .exe off the name, PyInstaller adds it on
+Windows). Everything the app needs is bundled so it runs with no internet:
+the window icon, the English word frequency list, and the NLTK wordnet
+dictionary.
 
 S.D.G.
 """
@@ -40,12 +42,12 @@ def main(name: str) -> None:
         "--noconfirm",
         "--clean",
         "--onefile",
-        "--windowed",
         "--name", name,
-        "--icon", os.path.join(REPO, "src", "cookworm", "cookworm.ico"),
         # The window icon, loaded next to info.py
         "--add-data", os.path.join(REPO, "src", "cookworm", "cookworm.png") + SEP + "cookworm",
         "--hidden-import", "cookworm.__main__",
+        # The version is read from the package metadata, so it must come along
+        "--copy-metadata", "cookworm",
         "--paths", os.path.join(REPO, "src"),
         "--distpath", os.path.join(REPO, "dist-exe"),
         "--workpath", os.path.join(REPO, "build-exe"),
@@ -60,6 +62,10 @@ def main(name: str) -> None:
         if not os.path.exists(path):
             sys.exit("Missing wordfreq data file " + path)
         args += ["--add-data", path + SEP + "wordfreq/data"]
+
+    # Windows only: no console window, and the file icon. Linux has neither.
+    if sys.platform == "win32":
+        args += ["--windowed", "--icon", os.path.join(REPO, "src", "cookworm", "cookworm.ico")]
 
     args.append(os.path.join(REPO, "src", "cookworm_exe_wrapper.pyw"))
     print("PyInstaller args:", args)

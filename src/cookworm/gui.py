@@ -19,8 +19,11 @@ limitations under the License.
 
 S.D.G."""
 
-from os import path as op
+import os
+from os import environ, path as op
 from queue import Queue
+import shlex
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -37,6 +40,50 @@ from . import info
 
 # The path of the script file's containing folder
 OP_PATH = op.dirname(__file__)
+
+
+
+def open_link(url: str) -> bool:
+    """Open a link in the web browser
+
+    Args:
+        url (str): The link to open.
+
+    Returns:
+        opened (bool): Whether a browser was started."""
+
+    if not (sys.platform.startswith("linux") and getattr(sys, "frozen", False)):
+        return webbrowser.open(url)
+
+    # A bundled Linux program starts with its own libraries first on
+    # LD_LIBRARY_PATH, and a browser would inherit that and break. So start the
+    # opener ourselves, with the user's own path, in its environment only.
+    env = dict(environ)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+    else:
+        env.pop("LD_LIBRARY_PATH", None)
+
+    # The user's choice of browser, if any, may have %s where the link goes
+    words = shlex.split(environ.get("BROWSER", "").split(os.pathsep)[0]) or ["xdg-open"]
+    if any("%s" in word for word in words):
+        command = [word.replace("%s", url) for word in words]
+    else:
+        command = words + [url]
+
+    try:
+        subprocess.Popen(
+            command,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return True
+    except OSError:  # No such opener
+        return webbrowser.open(url)
+
 
 # Miscellanious GUI settings
 WINDOW_TITLE = info.PROGRAM_NAME
@@ -108,7 +155,7 @@ class AboutDialogue(tk.Toplevel):
         )
         self.license_link.grid(row=0, column=1, sticky=tk.NSEW)
         self.license_link.bind(
-            "<Button-1>", lambda e: webbrowser.open(info.URL.license)
+            "<Button-1>", lambda e: open_link(info.URL.license)
         )
         self.license_frame.columnconfigure(0, weight=1)
         self.license_frame.columnconfigure(1, weight=1)
@@ -123,7 +170,7 @@ class AboutDialogue(tk.Toplevel):
         )
         self.homepage_link.grid(row=4, sticky=tk.EW, padx=10, pady=5)
         self.homepage_link.bind(
-            "<Button-1>", lambda e: webbrowser.open(info.URL.homepage))
+            "<Button-1>", lambda e: open_link(info.URL.homepage))
 
         # Credit to Whom it is always due
         ttk.Label(self, text="S.D.G.").grid(row=5, padx=10, pady=10)
@@ -331,12 +378,12 @@ class Editor(tk.Tk):
         self.help_menu.add_command(
             label="📖 How to use",
             foreground=theme.COLORS["link_blue"],
-            command=lambda: webbrowser.open(info.URL.how_to_use),
+            command=lambda: open_link(info.URL.how_to_use),
         )
         self.help_menu.add_command(
             label="⁉️ Report an issue",
             foreground=theme.COLORS["link_blue"],
-            command=lambda: webbrowser.open(info.URL.report_issue),
+            command=lambda: open_link(info.URL.report_issue),
         )
 
         self.menubar.add_cascade(

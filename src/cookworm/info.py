@@ -19,6 +19,7 @@ limitations under the License.
 
 S.D.G."""
 
+from importlib.metadata import PackageNotFoundError, version
 from os import path as op
 import time
 
@@ -26,7 +27,13 @@ import time
 OP_PATH = op.dirname(__file__)
 
 PROGRAM_NAME = "Cookworm"
-PROGRAM_VER = "5.1.0"
+PACKAGE_NAME = "cookworm"
+
+try:
+    PROGRAM_VER = version(PACKAGE_NAME)  # pyproject.toml is the one place the version is written
+except PackageNotFoundError:  # Running from a source tree without installing
+    PROGRAM_VER = "unknown"
+
 ICON_PATH = op.join(OP_PATH, "cookworm.png")
 LICENSE_NAME = "Apache License version 2.0"
 
