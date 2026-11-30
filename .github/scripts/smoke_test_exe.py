@@ -8,11 +8,15 @@ Usage: python .github/scripts/smoke_test_exe.py dist-exe/cookworm-win-x86_64.exe
    checks that it wrote the right definitions. This proves wordnet and the word
    frequency list were bundled and are found at run time.
    (The Windows EXE is windowed, so it has no console output. We check files.)
-2. Checks that it never even tried to connect to the internet: all traffic is
-   pointed at a trap on this computer, and the trap must stay empty.
-3. Starts it as a GUI, in a stub BookWorm folder (empty wordlist.txt and
+2. Checks that the version it reports is the one in pyproject.toml (read from
+   the package metadata, which has to be bundled).
+3. All internet traffic is pointed at a trap on this computer. The Linux
+   executable never tries to download wordnet, so the trap must stay empty.
+   The Windows EXE does try, fails against the trap, and must then fall back to
+   its bundled wordnet, which the CLI test above has already proven works.
+4. Starts it as a GUI, in a stub BookWorm folder (empty wordlist.txt and
    popdefs.txt), and checks that the Cookworm window really opens.
-4. On Linux, drives the Help menu to "Report an issue", with a fake browser
+5. On Linux, drives the Help menu to "Report an issue", with a fake browser
    that records the LD_LIBRARY_PATH it was started with. A bundled program has
    its own libraries on that path, and the browser must get the user's one.
 
@@ -36,6 +40,8 @@ import time
 
 CR_LF = "\r\n"
 IS_WINDOWS = os.name == "nt"
+EXPECT_DOWNLOAD_TRY = IS_WINDOWS
+"""Does this program try to download wordnet at startup? (Only the Windows EXE)"""
 RUNNER = shlex.split(os.environ.get("COOKWORM_TEST_RUNNER", ""))
 """Command words to put in front of the program, if testing inside a container"""
 
@@ -112,8 +118,52 @@ def cli_test(exe: str, home: str, trap: Trap) -> None:
     assert "termites" in popdefs, "aardvark's definition is not the wordnet one"
     assert "HOUSE" not in popdefs, "house was defined: the word frequency list is missing or broken"
     assert not os.path.exists(os.path.join(home, "nltk_data")), "The program downloaded wordnet instead of using its own copy"
-    assert trap.hits == 0, "The program tried to connect to the internet"
+    check_trap(trap)
     print("CLI test passed: wordnet and word frequencies both work offline.")
+
+
+def check_trap(trap: Trap) -> None:
+    """The Linux executable must never connect. The EXE may try, and fail."""
+    print("connection attempts caught by the trap:", trap.hits)
+    if not EXPECT_DOWNLOAD_TRY:
+        assert trap.hits == 0, "The program tried to connect to the internet"
+
+
+def wanted_version() -> str:
+    """The version in pyproject.toml, which is run from the repo root"""
+    import tomllib
+
+    with open("pyproject.toml", "rb") as f:
+        return tomllib.load(f)["project"]["version"]
+
+
+def bundled_metadata_version(exe: str) -> str:
+    """The version in the package metadata inside the program file"""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(exe)
+    for name in archive.toc:
+        if name.lower().endswith("metadata") and "cookworm-" in name.lower():
+            data = archive.extract(name)
+            data = data[1] if isinstance(data, tuple) else data
+            for line in data.decode().splitlines():
+                if line.startswith("Version: "):
+                    return line[len("Version: "):]
+    return ""
+
+
+def version_test(exe: str, home: str, trap: Trap) -> None:
+    wanted = wanted_version()
+    print("pyproject.toml version:", wanted)
+    assert bundled_metadata_version(exe) == wanted, "The package metadata is missing from the program, or has the wrong version"
+    if IS_WINDOWS:
+        # A windowed program has no console to print the help to
+        print("Windowed program: not running --help.")
+    else:
+        result = subprocess.run(RUNNER + [exe, "--help"], env=fresh_env(home, trap), capture_output=True, timeout=180)
+        said = result.stdout.decode(errors="replace")
+        assert ("Version " + wanted + ",") in said, "--help does not show the right version. It said: " + said
+    print("Version test passed.")
 
 
 def window_titles() -> list:
@@ -239,6 +289,7 @@ def main(exe: str) -> None:
     trap = Trap()
     with tempfile.TemporaryDirectory() as home:
         cli_test(exe, home, trap)
+        version_test(exe, home, trap)
         if IS_WINDOWS or (os.environ.get("DISPLAY") and shutil.which("xdotool")):
             gui_test(exe, home, trap)
             if not IS_WINDOWS:
@@ -246,7 +297,7 @@ def main(exe: str) -> None:
                 link_test(exe, home, trap, "")
         else:
             sys.exit("No display or no xdotool: cannot test the GUI. On Linux, run under xvfb-run with xdotool installed.")
-        assert trap.hits == 0, "The program tried to connect to the internet"
+        check_trap(trap)
     print("All smoke tests passed.")
 
 

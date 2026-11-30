@@ -46,6 +46,8 @@ def main(name: str) -> None:
         # The window icon, loaded next to info.py
         "--add-data", os.path.join(REPO, "src", "cookworm", "cookworm.png") + SEP + "cookworm",
         "--hidden-import", "cookworm.__main__",
+        # The version is read from the package metadata, so it must come along
+        "--copy-metadata", "cookworm",
         "--paths", os.path.join(REPO, "src"),
         "--distpath", os.path.join(REPO, "dist-exe"),
         "--workpath", os.path.join(REPO, "build-exe"),

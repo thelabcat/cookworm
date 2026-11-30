@@ -34,6 +34,7 @@ S.D.G.
 """
 
 import bisect
+import logging
 import os.path as op
 from pathlib import Path
 import platform
@@ -58,8 +59,14 @@ WHITESPACE_PATTERN = re.compile(r"\s+")
 # Note: Without internet, nltk.download will quietly fail and return False.
 # With internet, it will return True even if we already had wordnet.
 # Only print info if we fail to connect
-# The bundled app carries wordnet inside, so it never needs to download it.
-if not getattr(sys, "frozen", False):
+# The bundled Linux executable does not try: on other distros its Python can
+# fail to verify TLS certificates (see issue #18), so the download would fail.
+# It carries a copy of wordnet inside, which can't be updated.
+if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
+    logging.getLogger(__name__).debug(
+        "Frozen Linux executable: not downloading NLTK wordnet, using the bundled copy"
+        )
+else:
     nltk.download("wordnet", quiet=True)
 try:
     WORD_POS = {

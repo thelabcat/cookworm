@@ -19,8 +19,11 @@ limitations under the License.
 
 S.D.G."""
 
+import os
 from os import environ, path as op
 from queue import Queue
+import shlex
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -49,24 +52,37 @@ def open_link(url: str) -> bool:
     Returns:
         opened (bool): Whether a browser was started."""
 
-    # A bundled Linux program starts with its own libraries first on
-    # LD_LIBRARY_PATH, and the browser would inherit that and break.
-    # Put back what the user had before we started, just for the launch.
     if not (sys.platform.startswith("linux") and getattr(sys, "frozen", False)):
         return webbrowser.open(url)
 
-    ours = environ.get("LD_LIBRARY_PATH")
-    if "LD_LIBRARY_PATH_ORIG" in environ:
-        environ["LD_LIBRARY_PATH"] = environ["LD_LIBRARY_PATH_ORIG"]
+    # A bundled Linux program starts with its own libraries first on
+    # LD_LIBRARY_PATH, and a browser would inherit that and break. So start the
+    # opener ourselves, with the user's own path, in its environment only.
+    env = dict(environ)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
     else:
-        environ.pop("LD_LIBRARY_PATH", None)
+        env.pop("LD_LIBRARY_PATH", None)
+
+    # The user's choice of browser, if any, may have %s where the link goes
+    words = shlex.split(environ.get("BROWSER", "").split(os.pathsep)[0]) or ["xdg-open"]
+    if any("%s" in word for word in words):
+        command = [word.replace("%s", url) for word in words]
+    else:
+        command = words + [url]
+
     try:
+        subprocess.Popen(
+            command,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return True
+    except OSError:  # No such opener
         return webbrowser.open(url)
-    finally:
-        if ours is None:
-            environ.pop("LD_LIBRARY_PATH", None)
-        else:
-            environ["LD_LIBRARY_PATH"] = ours
 
 
 # Miscellanious GUI settings
