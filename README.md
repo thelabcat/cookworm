@@ -7,6 +7,9 @@ This program edits the wordlist and popup definitions for the game [BookWorm Del
 ### Windows portable EXE
 [Download EXE](https://github.com/thelabcat/cookworm/releases/latest/download/cookworm-win-x86_64.exe) (Windows only). It is one file, needs no installation, and works offline: the WordNet dictionary and the word frequency list are inside it. Older versions are on the [releases page](https://github.com/thelabcat/cookworm/releases). Because it is a windowed app, the command line options technically still work with it, but print nothing to the terminal.
 
+### Linux portable executable
+[Download for Linux](https://github.com/thelabcat/cookworm/releases/latest/download/cookworm-linux-x86_64) (x86_64 only). Like the Windows EXE, it is one file, needs no installation, and works offline: the WordNet dictionary and the word frequency list are inside it, and it never downloads anything. You may first have to mark it as executable (`chmod +x cookworm-linux-x86_64`). It was built on Ubuntu 22.04, so it needs a system with a C library at least as new as that one (Ubuntu 22.04 or newer, Debian 12 or newer, a current Fedora or Arch, and so on). It also needs the `libxcb` library and at least one font, which any desktop system already has. Links in the Help menu open in your normal browser. Unlike the Windows EXE, it prints command line output to the terminal normally. If you are on something older, or on ARM, use the Python package below instead.
+
 ### Any OS: Python package
 This app requires that [Python](https://python.org) and Pip are installed. It is officially written in Python 3.14, and is known to not work with anything older than 3.10. Once you have that, open a command line (Windows Terminal or PowerShell counts), and run `pip install cookworm`. If it fails with an error about the "environment is externally managed", you will have to create a Python virtual environment and activate it, then try again. The script command to run, and the Python library name to import, are both `cookworm`. I'm not sure how to make a Windows shortcut for a command though...
 
@@ -20,7 +23,7 @@ In the `src` directory, either run `python -m cookworm` or `python cookworm_gui_
 
 ## Usage
 ### GUI
-NOTE: (Does not apply to the Windows EXE, which carries the dictionary) For the auto-define button to work, the program requires an internet connection to download the NLTK wordnet package when it starts up for the first time. If it doesn't have one, it will still function mostly-normally, but the button will just show an error message. It will try to download wordnet again on the next startup.
+NOTE: (Does not apply to the Windows EXE or the Linux executable, which carry the dictionary) For the auto-define button to work, the program requires an internet connection to download the NLTK wordnet package when it starts up for the first time. If it doesn't have one, it will still function mostly-normally, but the button will just show an error message. It will try to download wordnet again on the next startup.
 
 When the program opens, it will default to opening the BookWorm Deluxe folder in the expected system location per your platform, or the last location that it was successfully opened to, whichever seems better. The memory for that last opened location is stored in `~/.cookworm/config.yaml`. You can safely delete this file to reset the configuration to the defaults. If on Linux or MacOS, the program will assume the default Wine prefix in your user directory. If it does not find the `wordlist.txt` and `popdefs.txt` files in this default location, or the default location doesn't exist, it will ask you to choose the BookWorm Deluxe folder manually.
 
@@ -92,7 +95,7 @@ This is more for nerds trying to automate stuff, as in even bigger nerds than th
 Various antivirus services occasionally flag any and all Windows executables packaged with PyInstaller. This is a false positive: While malware could certainly be written in Python and subsequently packaged with PyInstaller into an exe, the exe would be malicious because of the packaged Python code, not because of PyInstaller. I've reported the problem to the antivirus services that I found false positive reporting forms for, but often only the specific app version was whitelisted, if anything at all. It turns out that this is a known issue with, or rather limitation of, PyInstaller, and therefore there isn't anything its devs can permanently do about it. Long story short, a PyInstaller executable works by extracting from itself the Python interpreter, supporting libraries, and the script to run. What's more, it's doing this all in temporary storage. That looks rather suspicious to some antimalware heuristics, and understandably so. Since then, Malwarebytes in particular has tried to remedy the issue on their end, assumably by whitelisting the PyInstaller bootloader hash, but a new bootloader update for PyInstaller could change that. I'd like to thank Malwarebytes for their effort, in any case. They in particular were very quick to fix the false positive for my apps individually, even before the PyInstaller master fix. I don't use them personally, but that is good service.
 
 ## Bundling yourself:
-The Windows EXE is built by the `Release` GitHub workflow (`.github/workflows/release.yml`) whenever a release is published. To build it yourself on Windows, from the repository root: install the app and PyInstaller (`pip install . pyinstaller`), download the dictionary to bundle (`python -m nltk.downloader --no-extract wordnet`), then run `python .github/scripts/build_exe.py cookworm-win-x86_64`. The EXE appears in `dist-exe`. `python .github/scripts/smoke_test_exe.py dist-exe/cookworm-win-x86_64.exe` checks that it works offline. Linux builds are not supported, because Python's TLS certificate lookup does not survive being bundled across distributions, and the dictionary download needs it. Use the Python package there.
+The Windows EXE and the Linux executable are built by the `Release` GitHub workflow (`.github/workflows/release.yml`) whenever a release is published. To build one yourself, on the system it is for, from the repository root: install the app and PyInstaller (`pip install . pyinstaller`), download the dictionary to bundle (`python -m nltk.downloader --no-extract wordnet`), then run `python .github/scripts/build_exe.py cookworm-win-x86_64` (or `cookworm-linux-x86_64`). The result appears in `dist-exe`. `python .github/scripts/smoke_test_exe.py dist-exe/cookworm-win-x86_64.exe` checks that it works offline (on Linux, run it under `xvfb-run`, with `xdotool` installed, if you have no display). A Linux build only runs on systems with a C library at least as new as the one it was built on, so for other people to use it, build it on an old system, like the release workflow does with Ubuntu 22.04.
 
 Hope this helps!
 
@@ -113,8 +116,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-### Third-party data in the Windows EXE
-The Windows EXE includes, unmodified:
+### Third-party data in the Windows EXE and Linux executable
+The Windows EXE and the Linux executable include, unmodified:
 - The [WordNet](https://wordnet.princeton.edu/) 3.0 English dictionary, as distributed by [NLTK](https://www.nltk.org/nltk_data/), under the following license.
 - The English word frequency lists of [wordfreq](https://github.com/rspeer/wordfreq) (code under Apache-2.0, data under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived in part from Google Books Ngrams: http://books.google.com/ngrams).
 
