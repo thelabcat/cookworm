@@ -1172,8 +1172,8 @@ class Editor(tk.Tk):
             self.defs[self.selected_word] = def_entry
 
         # We had a definition, and it has been deleted
-        elif self.defs.get(self.selected_word) is not None:
-            del self.defs[self.selected_word]
+        else:
+            self.defs.pop(self.selected_word, None)
 
         # There are now unsaved changes
         self.unsaved_changes = True
