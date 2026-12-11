@@ -210,25 +210,8 @@ def pack_wordlist(words: list[str]) -> str:
             old_word = new_word
             continue
 
-        # Compare the new word with the old one, one letter at a time,
-        # only going to the end of the shortest of the two words
-        copy = 0  # Ensure the copy variable exists.
-        all_in_common = True  # Does the longer word begin with the shorter?
-        for copy, letters in enumerate(zip(old_word, new_word)):
-            # Compare the two letters at the same position from each word
-            if letters[0] != letters[1]:
-                # copy is now set to the index of the first letter that the
-                # new word does not have in common with the old one.
-
-                # The longer word doesn't begin with the shorter.
-                all_in_common = False
-                break
-
-        # If we got through the shortest word without breaking, then the longer
-        # word began with the shorter one. The index of the first uncommon
-        # letter would be past the end of the short word by one, so we can just
-        # add that one here.
-        copy += all_in_common
+        # copy = number of leading letters shared with the previous word
+        copy = len(op.commonprefix((old_word, new_word)))
 
         # Only include the copy count in the listing if it has changed,
         # and only include the differing letters of the new word.
