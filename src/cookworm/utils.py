@@ -38,7 +38,6 @@ import logging
 import os.path as op
 from pathlib import Path
 import platform
-import re
 import sys
 import warnings
 import nltk
@@ -51,9 +50,6 @@ DOS_LINE_ENDING = "\r\n"
 
 FILE_ENC = "iso 8859-15"
 """File encoding used by BookWorm"""
-
-WHITESPACE_PATTERN = re.compile(r"\s+")
-"""RegEx pattern to match one or more of any whitespace character"""
 
 # Make sure we have the NLTK wordnet for our English dictionary
 # Note: Without internet, nltk.download will quietly fail and return False.

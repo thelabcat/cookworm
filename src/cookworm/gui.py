@@ -1150,10 +1150,7 @@ class Editor(tk.Tk):
         """Update the stored definition for a word"""
 
         # Filter definition to only spaces, and remove surrounding whitespace.
-        def_entry = utils.WHITESPACE_PATTERN.sub(
-            " ",
-            self.def_field.get("0.0", tk.END).strip(),
-            )
+        def_entry = " ".join(self.def_field.get("0.0", tk.END).split())
 
         # We have a definition to save
         if def_entry:
