@@ -287,10 +287,7 @@ def build_auto_def(word: str) -> str | None:
     # Group definitions together by word part-of-speech
     pos_groups = {}
     for ss in synsets:
-        if (pos := ss.pos()) not in pos_groups:
-            pos_groups[pos] = [ss.definition()]
-        else:
-            pos_groups[pos].append(ss.definition())
+        pos_groups.setdefault(ss.pos(), []).append(ss.definition())
 
     return (
         "; ".join(  # type groups are split by semicolon

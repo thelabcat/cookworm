@@ -203,8 +203,7 @@ def delete_word(host: HostInterface, word: str, quiet=True):
             )
 
     # Delete any popdef
-    if host.defs.get(word) is not None:
-        del host.defs[word]
+    host.defs.pop(word, None)
 
 
 def make_backup(host) -> bool:
@@ -613,11 +612,10 @@ def mass_auto_define(host: HostInterface):
 
     # Find all words below the usage threshold and without a definition
     host.set_status_text("Finding undefined rare words...")
-    defined_words = tuple(host.defs)
     words_to_define = [
         word for word in host.words
         if utils.get_word_usage(word) < utils.RARE_THRESH
-        and utils.binary_search(defined_words, word) is None
+        and word not in host.defs
     ]
     total = len(words_to_define)
 
