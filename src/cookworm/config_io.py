@@ -56,20 +56,22 @@ def choose_best_game_path(suggestion: Path | str) -> Path:
     # Allow system environment variable to override normal default for game path
     msg_part = f"Config set the game path default to {suggestion}"
 
+    default = utils.resolve_os_default_game_path()
+
     # The environment variable points to a nonexistent path
     if not suggestion.exists():
         print(msg_part, "but it does not exist.")
-        return utils.GAME_PATH_OS_DEFAULT
+        return default
 
     # The environment variable points to a real path, but not a valid game path
     if not utils.is_game_path_valid(suggestion):
         # The default game path is valid
-        if utils.is_game_path_valid(utils.GAME_PATH_OS_DEFAULT):
+        if utils.is_game_path_valid(default):
             print(
                 msg_part,
-                f"but it is not valid while {utils.GAME_PATH_OS_DEFAULT} is.",
+                f"but it is not valid while {default} is.",
                 )
-            return utils.GAME_PATH_OS_DEFAULT
+            return default
 
         # The default game path isn't any better than the one provided
         print(

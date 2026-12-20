@@ -107,6 +107,11 @@ WORD_LENGTH_MAX = 12
 _GAME_PATH_C_DEFAULT = Path("Program Files", "PopCap Games", "BookWorm Deluxe")
 """Default game path inside the Microsoft C drive"""
 
+_GAME_PATH_C_X86_DEFAULT = Path(
+    "Program Files (x86)", "PopCap Games", "BookWorm Deluxe"
+)
+"""32-bit default game path inside the Microsoft C drive"""
+
 GAME_PATH_NIX_DEFAULT = (
     Path("~", ".wine", "drive_c").expanduser().joinpath(_GAME_PATH_C_DEFAULT)
 )
@@ -128,6 +133,36 @@ WORDLIST_FILE = "wordlist.txt"
 
 POPDEFS_FILE = "popdefs.txt"
 """File name of the pop-up definitions that BookWorm Deluxe shows when it has one"""
+
+
+def nix_wine_game_paths() -> tuple[Path, Path]:
+    """Wine BookWorm folders for the current HOME, 32-bit first then 64-bit."""
+    drive_c = Path("~", ".wine", "drive_c").expanduser()
+    return (
+        drive_c.joinpath(_GAME_PATH_C_X86_DEFAULT),
+        drive_c.joinpath(_GAME_PATH_C_DEFAULT),
+    )
+
+
+def resolve_os_default_game_path() -> Path:
+    """Pick the Wine BookWorm folder that exists, or the historical default.
+
+    On Windows this is GAME_PATH_OS_DEFAULT. On Linux and Darwin, a valid
+    Program Files (x86) install wins, then a valid Program Files install,
+    then whichever of those folders exists, then Program Files.
+    """
+    if platform.system() not in ("Linux", "Darwin"):
+        return Path(GAME_PATH_OS_DEFAULT)
+
+    existing = None
+    for candidate in nix_wine_game_paths():
+        if is_game_path_valid(str(candidate)):
+            return candidate
+        if existing is None and candidate.exists():
+            existing = candidate
+    if existing is not None:
+        return existing
+    return nix_wine_game_paths()[1]
 
 
 def is_game_path_valid(path: str) -> bool:

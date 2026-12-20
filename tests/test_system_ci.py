@@ -170,18 +170,88 @@ class GamePathTests(unittest.TestCase):
         if op.exists(missing):
             self.fail("Test path unexpectedly exists: " + missing)
         chosen = config_io.choose_best_game_path(missing)
-        self.assertEqual(Path(chosen), Path(utils.GAME_PATH_OS_DEFAULT))
+        self.assertEqual(Path(chosen), Path(utils.resolve_os_default_game_path()))
 
     def test_choose_best_game_path_keeps_invalid_suggestion_if_default_invalid(self):
         with tempfile.TemporaryDirectory() as tmp:
             suggestion = op.join(tmp, "not-a-game")
             os.makedirs(suggestion)
-            default_valid = utils.is_game_path_valid(utils.GAME_PATH_OS_DEFAULT)
+            default = utils.resolve_os_default_game_path()
+            default_valid = utils.is_game_path_valid(default)
             chosen = config_io.choose_best_game_path(suggestion)
             if default_valid:
-                self.assertEqual(Path(chosen), Path(utils.GAME_PATH_OS_DEFAULT))
+                self.assertEqual(Path(chosen), Path(default))
             else:
                 self.assertEqual(Path(chosen), Path(suggestion))
+
+
+def wine_bookworm_path(home, program_files_name):
+    """Return a Wine BookWorm folder under the given home directory."""
+    return op.join(
+        home,
+        ".wine",
+        "drive_c",
+        program_files_name,
+        "PopCap Games",
+        "BookWorm Deluxe",
+    )
+
+
+class WineGamePathFallbackTests(unittest.TestCase):
+    """Resolve Program Files (x86) and Program Files Wine defaults under a temp HOME."""
+
+    def setUp(self):
+        if platform.system() not in ("Linux", "Darwin"):
+            self.skipTest("Wine fallback paths apply on Linux and Darwin")
+        self._old_home = os.environ.get("HOME")
+        self._old_userprofile = os.environ.get("USERPROFILE")
+        self._tmpdir = tempfile.TemporaryDirectory()
+        os.environ["HOME"] = self._tmpdir.name
+        os.environ["USERPROFILE"] = self._tmpdir.name
+        self.home = self._tmpdir.name
+        self.x86_path = wine_bookworm_path(self.home, "Program Files (x86)")
+        self.x64_path = wine_bookworm_path(self.home, "Program Files")
+        self.missing = op.join(self.home, "missing-game-path")
+
+    def tearDown(self):
+        if self._old_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self._old_home
+        if self._old_userprofile is None:
+            os.environ.pop("USERPROFILE", None)
+        else:
+            os.environ["USERPROFILE"] = self._old_userprofile
+        self._tmpdir.cleanup()
+
+    def test_only_program_files_x86_exists(self):
+        make_stub_game(self.x86_path, "aardvark" + CRLF, CRLF)
+        self.assertFalse(op.exists(self.x64_path))
+        resolved = utils.resolve_os_default_game_path()
+        self.assertEqual(Path(resolved), Path(self.x86_path))
+        chosen = config_io.choose_best_game_path(self.missing)
+        self.assertEqual(Path(chosen), Path(self.x86_path))
+
+    def test_only_program_files_exists(self):
+        make_stub_game(self.x64_path, "aardvark" + CRLF, CRLF)
+        self.assertFalse(op.exists(self.x86_path))
+        resolved = utils.resolve_os_default_game_path()
+        self.assertEqual(Path(resolved), Path(self.x64_path))
+        chosen = config_io.choose_best_game_path(self.missing)
+        self.assertEqual(Path(chosen), Path(self.x64_path))
+
+    def test_neither_wine_path_exists(self):
+        self.assertFalse(op.exists(self.x86_path))
+        self.assertFalse(op.exists(self.x64_path))
+        resolved = utils.resolve_os_default_game_path()
+        self.assertEqual(Path(resolved), Path(self.x64_path))
+        chosen = config_io.choose_best_game_path(self.missing)
+        self.assertEqual(Path(chosen), Path(self.x64_path))
+        self.assertEqual(
+            Path(utils.GAME_PATH_NIX_DEFAULT).name,
+            "BookWorm Deluxe",
+        )
+        self.assertIn("Program Files", str(utils.GAME_PATH_OS_DEFAULT))
 
 
 class ConfigIoTests(unittest.TestCase):
