@@ -1,0 +1,75 @@
+# Run Cookworm's unittest suite on macOS against the pip-installed package.
+# This workflow tests the Python package only; it does not build a PyInstaller
+# executable.
+
+name: macOS tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install Cookworm
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+
+      - name: Verify the installed package outside the checkout
+        run: |
+          cd "$RUNNER_TEMP"
+          python -c "import cookworm, os; path = os.path.abspath(cookworm.__file__); print('cookworm.__file__ =', path); normalized = path.replace(os.sep, '/'); assert 'site-packages' in normalized, path; assert '/src/cookworm/' not in normalized, path"
+          cookworm --help
+          python -m cookworm --help
+          python - <<'PY'
+          import os
+          import subprocess
+          import tempfile
+
+          stub = tempfile.mkdtemp(prefix="cookworm-stub-")
+          wordlist = os.path.join(stub, "wordlist.txt")
+          popdefs = os.path.join(stub, "popdefs.txt")
+          with open(wordlist, "w", encoding="iso 8859-15", newline="") as handle:
+              handle.write("aardvark\r\nhouse\r\n")
+          with open(popdefs, "w", encoding="iso 8859-15", newline="") as handle:
+              handle.write("\r\n")
+          result = subprocess.run(
+              ["cookworm", "-P", stub, "-D"],
+              cwd=stub,
+              capture_output=True,
+              timeout=180,
+          )
+          stdout = result.stdout.decode("iso 8859-15", errors="replace")
+          stderr = result.stderr.decode("iso 8859-15", errors="replace")
+          if result.returncode != 0:
+              raise SystemExit(
+                  "cookworm -P stub -D failed.\nstdout:\n" + stdout + "\nstderr:\n" + stderr
+              )
+          with open(popdefs, encoding="iso 8859-15") as handle:
+              text = handle.read()
+          if not text.startswith("AARDVARK\t("):
+              raise SystemExit("aardvark was not auto-defined: " + repr(text))
+          if "HOUSE\t" in text:
+              raise SystemExit("house was defined unexpectedly: " + repr(text))
+          print("Installed cookworm CLI auto-define succeeded from", stub)
+          PY
+
+      - name: Run unit tests
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v

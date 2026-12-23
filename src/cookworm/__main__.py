@@ -229,7 +229,17 @@ class EditorCLI:
         self.__config = config_io.load_config()
 
         # Load the game files
-        assert utils.is_game_path_valid(self.game_path), f"Could not find game files at '{self.game_path}', try specifying the game path manually"
+        if not self.game_path or not utils.is_game_path_valid(self.game_path):
+            if self.game_path:
+                message = (
+                    f"Could not find game files at '{self.game_path}'."
+                )
+            else:
+                message = (
+                    "No saved game path."
+                )
+            self.op_show_message("Game path not found", message + " Try specifying the game path manually with -P.", 2)
+            return 1
         operations.load_files(self)
 
         # Add any directly provided words
@@ -342,7 +352,7 @@ class EditorCLI:
 
     @property
     def game_path(self):
-        """The path to the game program folder"""
+        """The path to the game program folder, as saved in the config"""
         return self.__config["gamePath"]
 
     @property

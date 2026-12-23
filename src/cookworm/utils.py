@@ -104,20 +104,11 @@ WORD_LENGTH_MIN = 3
 WORD_LENGTH_MAX = 12
 """BookWorm can't handle moves longer than 12 tiles"""
 
-_GAME_PATH_C_DEFAULT = Path("Program Files", "PopCap Games", "BookWorm Deluxe")
-"""Default game path inside the Microsoft C drive"""
+GAME_FOLDER = Path("PopCap Games", "BookWorm Deluxe")
+"""BookWorm Deluxe folder inside Program Files"""
 
-GAME_PATH_NIX_DEFAULT = (
-    Path("~", ".wine", "drive_c").expanduser().joinpath(_GAME_PATH_C_DEFAULT)
-)
-"""Default game path for a *NIX platform"""
-
-GAME_PATH_OS_DEFAULT = {
-    "Linux": GAME_PATH_NIX_DEFAULT,
-    "Darwin": GAME_PATH_NIX_DEFAULT,
-    "Windows": op.join("C:\\", _GAME_PATH_C_DEFAULT),
-}[platform.system()]
-"""Default game path, automatically based on the OS"""
+PROGRAM_FILES_NAMES = ("Program Files", "Program Files (x86)")
+"""64-bit and 32-bit Program Files folder names, checked in that order"""
 
 TEXT_FILETYPE = [("Plain text", ".txt")]
 """Tkinter file dialog types filter for plain text files"""
@@ -130,18 +121,54 @@ POPDEFS_FILE = "popdefs.txt"
 """File name of the pop-up definitions that BookWorm Deluxe shows when it has one"""
 
 
-def is_game_path_valid(path: str) -> bool:
+def windows_drive_root() -> Path:
+    """Root of the Windows system drive."""
+    return Path("C:/")
+
+
+def os_game_path_candidates() -> tuple[Path, ...]:
+    """Return both the 64-bit and 32-bit default BookWorm installation folders for the current OS.
+    """
+    system = platform.system()
+    if system == "Windows":
+        root = windows_drive_root()
+    elif system in ("Linux", "Darwin"):
+        root = Path("~", ".wine", "drive_c").expanduser()
+    else:
+        print("Unsupported operating system for default game paths:", system)
+        return ()
+
+    return tuple(
+        root.joinpath(name, GAME_FOLDER) for name in PROGRAM_FILES_NAMES
+    )
+
+
+def find_os_game_path() -> Path | None:
+    """Return the first valid OS BookWorm folder, or None if neither is valid."""
+    system = platform.system()
+    print("Checking default game paths for", system)
+    for candidate in os_game_path_candidates():
+        if is_game_path_valid(candidate):
+            print("Using OS default game path", candidate)
+            return candidate
+    print("No valid OS default game path found.")
+    return None
+
+
+def is_game_path_valid(path: str | Path) -> bool:
     """Check if the wordlist and popdefs files exist at the given path
 
     Args:
-        path (str): A complete path to a folder, allegedly the game's.
+        path (str | Path): A complete path to a folder, allegedly the game's.
 
     Returns:
         valid (bool): If we found the two files."""
 
-    return op.exists(op.join(path, WORDLIST_FILE)) and op.exists(
-        op.join(path, POPDEFS_FILE)
-    )
+    if not isinstance(path, Path):
+        path = Path(path)
+    if not path.exists():
+        return False
+    return (path / WORDLIST_FILE).exists() and (path / POPDEFS_FILE).exists()
 
 
 def unpack_wordlist(wordlist: str) -> list:
@@ -347,7 +374,10 @@ def deepest_valid_path(path: str | Path) -> Path:
     Returns:
         valid (Path): The closest we could really get to the specified path."""
 
-    path = Path(path).absolute()
+    if not path:
+        path = Path.cwd()
+    else:
+        path = Path(path).absolute()
     while not path.exists():
         path = path.parent
 
