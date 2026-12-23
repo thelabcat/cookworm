@@ -232,15 +232,13 @@ class EditorCLI:
         if not self.game_path or not utils.is_game_path_valid(self.game_path):
             if self.game_path:
                 message = (
-                    f"Could not find game files at '{self.game_path}', "
-                    "try specifying the game path manually"
+                    f"Could not find game files at '{self.game_path}'."
                 )
             else:
                 message = (
-                    "Could not find a valid BookWorm Deluxe folder. "
-                    "Try specifying the game path manually with -P."
+                    "No saved game path."
                 )
-            self.op_show_message("Game path not found", message, 2)
+            self.op_show_message("Game path not found", message + " Try specifying the game path manually with -P.", 2)
             return 1
         operations.load_files(self)
 
@@ -354,7 +352,7 @@ class EditorCLI:
 
     @property
     def game_path(self):
-        """The path to the game program folder"""
+        """The path to the game program folder, as saved in the config"""
         return self.__config["gamePath"]
 
     @property
