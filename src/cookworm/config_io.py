@@ -40,13 +40,14 @@ game_path_specified: str = None
 def resolve_game_path(stored_path: str | None) -> str:
     """Choose a game path from the config, then the OS defaults.
 
-    A stored config path wins when it is valid. Otherwise the first valid
-    64-bit or 32-bit OS install is used. If neither is valid, return an
-    empty string so the GUI can ask and the CLI can exit with an error.
+    First check for a valid option-specified path, then fall back to the stored configpath, then the OS defaults. If all three fail, return an empty string.
     """
     if game_path_specified:
-        print("Using game path specified for this launch:", game_path_specified)
-        return game_path_specified
+        print("Game path specified for this launch:", game_path_specified)
+        if not utils.is_game_path_valid(game_path_specified):
+            print("Specified game path is not valid.")
+        else:
+            return game_path_specified
 
     if stored_path:
         print("Config stored game path:", stored_path)

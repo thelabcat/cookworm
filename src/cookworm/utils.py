@@ -127,12 +127,7 @@ def windows_drive_root() -> Path:
 
 
 def os_game_path_candidates() -> tuple[Path, ...]:
-    """Return the 64-bit and 32-bit BookWorm folders for the current OS.
-
-    Windows uses C:\\Program Files and C:\\Program Files (x86). Older and
-    current Windows versions, including Windows 11, can install the 32-bit
-    game in either folder. Linux and Darwin use the same two folders under
-    the default Wine prefix ~/.wine/drive_c.
+    """Return both the 64-bit and 32-bit default BookWorm installation folders for the current OS.
     """
     system = platform.system()
     if system == "Windows":
@@ -153,29 +148,27 @@ def find_os_game_path() -> Path | None:
     system = platform.system()
     print("Checking default game paths for", system)
     for candidate in os_game_path_candidates():
-        valid = is_game_path_valid(str(candidate))
-        print(" ", candidate, "is valid" if valid else "is not valid")
-        if valid:
+        if is_game_path_valid(candidate):
             print("Using OS default game path", candidate)
             return candidate
     print("No valid OS default game path found.")
     return None
 
 
-def is_game_path_valid(path: str) -> bool:
+def is_game_path_valid(path: str | Path) -> bool:
     """Check if the wordlist and popdefs files exist at the given path
 
     Args:
-        path (str): A complete path to a folder, allegedly the game's.
+        path (str | Path): A complete path to a folder, allegedly the game's.
 
     Returns:
         valid (bool): If we found the two files."""
 
-    if not path:
+    if not isinstance(path, Path):
+        path = Path(path)
+    if not path.exists():
         return False
-    return op.exists(op.join(path, WORDLIST_FILE)) and op.exists(
-        op.join(path, POPDEFS_FILE)
-    )
+    return (path / WORDLIST_FILE).exists() and (path / POPDEFS_FILE).exists()
 
 
 def unpack_wordlist(wordlist: str) -> list:
