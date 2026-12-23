@@ -229,7 +229,19 @@ class EditorCLI:
         self.__config = config_io.load_config()
 
         # Load the game files
-        assert utils.is_game_path_valid(self.game_path), f"Could not find game files at '{self.game_path}', try specifying the game path manually"
+        if not self.game_path or not utils.is_game_path_valid(self.game_path):
+            if self.game_path:
+                message = (
+                    f"Could not find game files at '{self.game_path}', "
+                    "try specifying the game path manually"
+                )
+            else:
+                message = (
+                    "Could not find a valid BookWorm Deluxe folder. "
+                    "Try specifying the game path manually with -P."
+                )
+            self.op_show_message("Game path not found", message, 2)
+            return 1
         operations.load_files(self)
 
         # Add any directly provided words

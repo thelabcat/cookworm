@@ -104,25 +104,11 @@ WORD_LENGTH_MIN = 3
 WORD_LENGTH_MAX = 12
 """BookWorm can't handle moves longer than 12 tiles"""
 
-_GAME_PATH_C_DEFAULT = Path("Program Files", "PopCap Games", "BookWorm Deluxe")
-"""Default game path inside the Microsoft C drive"""
+GAME_FOLDER = Path("PopCap Games", "BookWorm Deluxe")
+"""BookWorm Deluxe folder inside Program Files"""
 
-_GAME_PATH_C_X86_DEFAULT = Path(
-    "Program Files (x86)", "PopCap Games", "BookWorm Deluxe"
-)
-"""32-bit default game path inside the Microsoft C drive"""
-
-GAME_PATH_NIX_DEFAULT = (
-    Path("~", ".wine", "drive_c").expanduser().joinpath(_GAME_PATH_C_DEFAULT)
-)
-"""Default game path for a *NIX platform"""
-
-GAME_PATH_OS_DEFAULT = {
-    "Linux": GAME_PATH_NIX_DEFAULT,
-    "Darwin": GAME_PATH_NIX_DEFAULT,
-    "Windows": op.join("C:\\", _GAME_PATH_C_DEFAULT),
-}[platform.system()]
-"""Default game path, automatically based on the OS"""
+PROGRAM_FILES_NAMES = ("Program Files", "Program Files (x86)")
+"""64-bit and 32-bit Program Files folder names, checked in that order"""
 
 TEXT_FILETYPE = [("Plain text", ".txt")]
 """Tkinter file dialog types filter for plain text files"""
@@ -135,34 +121,45 @@ POPDEFS_FILE = "popdefs.txt"
 """File name of the pop-up definitions that BookWorm Deluxe shows when it has one"""
 
 
-def nix_wine_game_paths() -> tuple[Path, Path]:
-    """Wine BookWorm folders for the current HOME, 32-bit first then 64-bit."""
-    drive_c = Path("~", ".wine", "drive_c").expanduser()
-    return (
-        drive_c.joinpath(_GAME_PATH_C_X86_DEFAULT),
-        drive_c.joinpath(_GAME_PATH_C_DEFAULT),
+def windows_drive_root() -> Path:
+    """Root of the Windows system drive."""
+    return Path("C:/")
+
+
+def os_game_path_candidates() -> tuple[Path, ...]:
+    """Return the 64-bit and 32-bit BookWorm folders for the current OS.
+
+    Windows uses C:\\Program Files and C:\\Program Files (x86). Older and
+    current Windows versions, including Windows 11, can install the 32-bit
+    game in either folder. Linux and Darwin use the same two folders under
+    the default Wine prefix ~/.wine/drive_c.
+    """
+    system = platform.system()
+    if system == "Windows":
+        root = windows_drive_root()
+    elif system in ("Linux", "Darwin"):
+        root = Path("~", ".wine", "drive_c").expanduser()
+    else:
+        print("Unsupported operating system for default game paths:", system)
+        return ()
+
+    return tuple(
+        root.joinpath(name, GAME_FOLDER) for name in PROGRAM_FILES_NAMES
     )
 
 
-def resolve_os_default_game_path() -> Path:
-    """Pick the Wine BookWorm folder that exists, or the historical default.
-
-    On Windows this is GAME_PATH_OS_DEFAULT. On Linux and Darwin, a valid
-    Program Files (x86) install wins, then a valid Program Files install,
-    then whichever of those folders exists, then Program Files.
-    """
-    if platform.system() not in ("Linux", "Darwin"):
-        return Path(GAME_PATH_OS_DEFAULT)
-
-    existing = None
-    for candidate in nix_wine_game_paths():
-        if is_game_path_valid(str(candidate)):
+def find_os_game_path() -> Path | None:
+    """Return the first valid OS BookWorm folder, or None if neither is valid."""
+    system = platform.system()
+    print("Checking default game paths for", system)
+    for candidate in os_game_path_candidates():
+        valid = is_game_path_valid(str(candidate))
+        print(" ", candidate, "is valid" if valid else "is not valid")
+        if valid:
+            print("Using OS default game path", candidate)
             return candidate
-        if existing is None and candidate.exists():
-            existing = candidate
-    if existing is not None:
-        return existing
-    return nix_wine_game_paths()[1]
+    print("No valid OS default game path found.")
+    return None
 
 
 def is_game_path_valid(path: str) -> bool:
@@ -174,6 +171,8 @@ def is_game_path_valid(path: str) -> bool:
     Returns:
         valid (bool): If we found the two files."""
 
+    if not path:
+        return False
     return op.exists(op.join(path, WORDLIST_FILE)) and op.exists(
         op.join(path, POPDEFS_FILE)
     )
@@ -382,7 +381,10 @@ def deepest_valid_path(path: str | Path) -> Path:
     Returns:
         valid (Path): The closest we could really get to the specified path."""
 
-    path = Path(path).absolute()
+    if not path:
+        path = Path.cwd()
+    else:
+        path = Path(path).absolute()
     while not path.exists():
         path = path.parent
 

@@ -32,71 +32,52 @@ CONFIG_ENC = "utf-8"
 # The location of the config file
 CONFIG_FILE = Path("~", ".cookworm", "config.yaml").expanduser()
 
-# Default values for the config
-CONFIG_DEFAULTS = {
-    "gamePath": str(utils.GAME_PATH_OS_DEFAULT)
-    }
-
 # The user specified a game path for this launch
 # Set this variable externally
 game_path_specified: str = None
 
 
-def choose_best_game_path(suggestion: Path | str) -> Path:
-    """Decide which is better: The suggested path, or the default
+def resolve_game_path(stored_path: str | None) -> str:
+    """Choose a game path from the config, then the OS defaults.
 
-    Args:
-        suggestion (Path | str): The path to try and use.
+    A stored config path wins when it is valid. Otherwise the first valid
+    64-bit or 32-bit OS install is used. If neither is valid, return an
+    empty string so the GUI can ask and the CLI can exit with an error.
+    """
+    if game_path_specified:
+        print("Using game path specified for this launch:", game_path_specified)
+        return game_path_specified
 
-    Returns:
-        best (Path): Our decision."""
+    if stored_path:
+        print("Config stored game path:", stored_path)
+        if utils.is_game_path_valid(stored_path):
+            print("Stored game path is valid.")
+            return str(stored_path)
+        print("Stored game path is not valid.")
+    else:
+        print("Config has no stored game path.")
 
-    suggestion = Path(suggestion)
+    found = utils.find_os_game_path()
+    if found:
+        return str(found)
 
-    # Allow system environment variable to override normal default for game path
-    msg_part = f"Config set the game path default to {suggestion}"
-
-    default = utils.resolve_os_default_game_path()
-
-    # The environment variable points to a nonexistent path
-    if not suggestion.exists():
-        print(msg_part, "but it does not exist.")
-        return default
-
-    # The environment variable points to a real path, but not a valid game path
-    if not utils.is_game_path_valid(suggestion):
-        # The default game path is valid
-        if utils.is_game_path_valid(default):
-            print(
-                msg_part,
-                f"but it is not valid while {default} is.",
-                )
-            return default
-
-        # The default game path isn't any better than the one provided
-        print(
-            msg_part +
-            "which is not a valid game path, but it's the best we know."
-            )
-        return suggestion
-
-    # The environment variable was set validly
-    print(msg_part)
-    return suggestion
+    print("No valid game path found.")
+    return ""
 
 
 def load_config():
     """Load the config for the editor, or return blank new config"""
     if not CONFIG_FILE.exists():
-        config = CONFIG_DEFAULTS
+        config = {}
+        stored_path = None
     else:
         with open(CONFIG_FILE, encoding=CONFIG_ENC) as f:
-            config = yaml.safe_load(f.read())
+            config = yaml.safe_load(f.read()) or {}
+        stored_path = config.get("gamePath")
 
     # Avoid loading the game path as a Path object
-    # Also, choose the best between it and the default
     # If the user specified a game path via CLI, that always wins
-    config["gamePath"] = game_path_specified if game_path_specified else str(choose_best_game_path(config["gamePath"]))
+    config["gamePath"] = resolve_game_path(stored_path)
 
     return config
 

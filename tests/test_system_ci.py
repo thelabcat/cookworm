@@ -22,11 +22,9 @@ from cookworm import config_io, gui, info, utils
 
 CRLF = "\r\n"
 FILE_ENC = "iso 8859-15"
-DARWIN_WINE_GAME_PATH = Path(
-    "~", ".wine", "drive_c", "Program Files", "PopCap Games", "BookWorm Deluxe"
-).expanduser()
 REAL_HOME = Path.home()
 REAL_CONFIG = REAL_HOME / ".cookworm" / "config.yaml"
+SUPPORTED_SYSTEMS = ("Windows", "Linux", "Darwin")
 
 
 def write_game_text(path, text):
@@ -109,6 +107,16 @@ def real_config_snapshot():
     return (True, REAL_CONFIG.stat().st_mtime, REAL_CONFIG.read_bytes())
 
 
+GUI_ASKED = []
+GUI_PICKED_PATH = ""
+
+
+def fake_askdirectory(**kwargs):
+    """Record a GUI directory prompt and return the stub path chosen for the test."""
+    GUI_ASKED.append(kwargs)
+    return GUI_PICKED_PATH
+
+
 def tk_unavailable_reason():
     """Return a skip reason if Tk cannot run, otherwise None."""
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
@@ -127,66 +135,15 @@ def tk_unavailable_reason():
     return None
 
 
-class GamePathTests(unittest.TestCase):
-    """Default OS game path resolution and choose_best_game_path."""
-
-    def test_nix_default_is_wine_bookworm_folder(self):
-        self.assertEqual(Path(utils.GAME_PATH_NIX_DEFAULT), DARWIN_WINE_GAME_PATH)
-        self.assertEqual(
-            str(DARWIN_WINE_GAME_PATH),
-            op.join(
-                str(REAL_HOME),
-                ".wine",
-                "drive_c",
-                "Program Files",
-                "PopCap Games",
-                "BookWorm Deluxe",
-            ),
+def os_bookworm_path(system, home, windows_root, program_files_name):
+    """Return a BookWorm folder for the given OS and Program Files name."""
+    if system == "Windows":
+        return op.join(
+            windows_root,
+            program_files_name,
+            "PopCap Games",
+            "BookWorm Deluxe",
         )
-
-    def test_os_default_matches_platform(self):
-        system = platform.system()
-        if system == "Darwin":
-            self.assertEqual(Path(utils.GAME_PATH_OS_DEFAULT), DARWIN_WINE_GAME_PATH)
-        elif system == "Linux":
-            self.assertEqual(Path(utils.GAME_PATH_OS_DEFAULT), Path(utils.GAME_PATH_NIX_DEFAULT))
-        elif system == "Windows":
-            self.assertEqual(
-                op.normpath(str(utils.GAME_PATH_OS_DEFAULT)),
-                op.normpath(op.join("C:\\", "Program Files", "PopCap Games", "BookWorm Deluxe")),
-            )
-        else:
-            self.fail("Unexpected platform.system() value: " + system)
-
-    def test_choose_best_game_path_prefers_valid_suggestion(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            suggestion = op.join(tmp, "game")
-            make_stub_game(suggestion, "aardvark" + CRLF, CRLF)
-            chosen = config_io.choose_best_game_path(suggestion)
-            self.assertEqual(Path(chosen), Path(suggestion))
-
-    def test_choose_best_game_path_falls_back_when_missing(self):
-        missing = op.join(tempfile.gettempdir(), "cookworm-missing-game-path-for-ci")
-        if op.exists(missing):
-            self.fail("Test path unexpectedly exists: " + missing)
-        chosen = config_io.choose_best_game_path(missing)
-        self.assertEqual(Path(chosen), Path(utils.resolve_os_default_game_path()))
-
-    def test_choose_best_game_path_keeps_invalid_suggestion_if_default_invalid(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            suggestion = op.join(tmp, "not-a-game")
-            os.makedirs(suggestion)
-            default = utils.resolve_os_default_game_path()
-            default_valid = utils.is_game_path_valid(default)
-            chosen = config_io.choose_best_game_path(suggestion)
-            if default_valid:
-                self.assertEqual(Path(chosen), Path(default))
-            else:
-                self.assertEqual(Path(chosen), Path(suggestion))
-
-
-def wine_bookworm_path(home, program_files_name):
-    """Return a Wine BookWorm folder under the given home directory."""
     return op.join(
         home,
         ".wine",
@@ -197,21 +154,21 @@ def wine_bookworm_path(home, program_files_name):
     )
 
 
-class WineGamePathFallbackTests(unittest.TestCase):
-    """Resolve Program Files (x86) and Program Files Wine defaults under a temp HOME."""
+class GamePathResolutionTests(unittest.TestCase):
+    """Config path wins when valid; otherwise OS Program Files folders are used."""
 
     def setUp(self):
-        if platform.system() not in ("Linux", "Darwin"):
-            self.skipTest("Wine fallback paths apply on Linux and Darwin")
+        self._real_snapshot = real_config_snapshot()
         self._old_home = os.environ.get("HOME")
         self._old_userprofile = os.environ.get("USERPROFILE")
         self._tmpdir = tempfile.TemporaryDirectory()
-        os.environ["HOME"] = self._tmpdir.name
-        os.environ["USERPROFILE"] = self._tmpdir.name
         self.home = self._tmpdir.name
-        self.x86_path = wine_bookworm_path(self.home, "Program Files (x86)")
-        self.x64_path = wine_bookworm_path(self.home, "Program Files")
-        self.missing = op.join(self.home, "missing-game-path")
+        self.windows_root = op.join(self.home, "windows-drive")
+        os.makedirs(self.windows_root)
+        os.environ["HOME"] = self.home
+        os.environ["USERPROFILE"] = self.home
+        self.config_io = importlib.reload(config_io)
+        self.config_io.game_path_specified = None
 
     def tearDown(self):
         if self._old_home is None:
@@ -222,36 +179,74 @@ class WineGamePathFallbackTests(unittest.TestCase):
             os.environ.pop("USERPROFILE", None)
         else:
             os.environ["USERPROFILE"] = self._old_userprofile
+        importlib.reload(config_io)
         self._tmpdir.cleanup()
+        self.assertEqual(real_config_snapshot(), self._real_snapshot)
 
-    def test_only_program_files_x86_exists(self):
-        make_stub_game(self.x86_path, "aardvark" + CRLF, CRLF)
-        self.assertFalse(op.exists(self.x64_path))
-        resolved = utils.resolve_os_default_game_path()
-        self.assertEqual(Path(resolved), Path(self.x86_path))
-        chosen = config_io.choose_best_game_path(self.missing)
-        self.assertEqual(Path(chosen), Path(self.x86_path))
+    def stub_os_install(self, system, program_files_name):
+        path = os_bookworm_path(system, self.home, self.windows_root, program_files_name)
+        make_stub_game(path, "aardvark" + CRLF, CRLF)
+        return path
 
-    def test_only_program_files_exists(self):
-        make_stub_game(self.x64_path, "aardvark" + CRLF, CRLF)
-        self.assertFalse(op.exists(self.x86_path))
-        resolved = utils.resolve_os_default_game_path()
-        self.assertEqual(Path(resolved), Path(self.x64_path))
-        chosen = config_io.choose_best_game_path(self.missing)
-        self.assertEqual(Path(chosen), Path(self.x64_path))
-
-    def test_neither_wine_path_exists(self):
-        self.assertFalse(op.exists(self.x86_path))
-        self.assertFalse(op.exists(self.x64_path))
-        resolved = utils.resolve_os_default_game_path()
-        self.assertEqual(Path(resolved), Path(self.x64_path))
-        chosen = config_io.choose_best_game_path(self.missing)
-        self.assertEqual(Path(chosen), Path(self.x64_path))
-        self.assertEqual(
-            Path(utils.GAME_PATH_NIX_DEFAULT).name,
-            "BookWorm Deluxe",
+    def patch_os(self, system):
+        system_patch = patch("cookworm.utils.platform.system", return_value=system)
+        drive_patch = patch(
+            "cookworm.utils.windows_drive_root",
+            return_value=Path(self.windows_root),
         )
-        self.assertIn("Program Files", str(utils.GAME_PATH_OS_DEFAULT))
+        return system_patch, drive_patch
+
+    def test_os_candidates_include_both_program_files_folders(self):
+        for system in SUPPORTED_SYSTEMS:
+            system_patch, drive_patch = self.patch_os(system)
+            with system_patch, drive_patch:
+                candidates = [str(path) for path in utils.os_game_path_candidates()]
+            expected = [
+                os_bookworm_path(system, self.home, self.windows_root, "Program Files"),
+                os_bookworm_path(
+                    system, self.home, self.windows_root, "Program Files (x86)"
+                ),
+            ]
+            self.assertEqual(candidates, expected)
+
+    def test_valid_config_path_wins(self):
+        stored = op.join(self.home, "stored-game")
+        make_stub_game(stored, "aardvark" + CRLF, CRLF)
+        self.stub_os_install(platform.system(), "Program Files")
+        self.config_io.save_config({"gamePath": stored})
+        loaded = self.config_io.load_config()
+        self.assertEqual(loaded["gamePath"], stored)
+
+    def test_invalid_config_falls_back_to_os_program_files(self):
+        missing = op.join(self.home, "missing-config-game")
+        self.config_io.save_config({"gamePath": missing})
+        for system in SUPPORTED_SYSTEMS:
+            for program_files_name in ("Program Files", "Program Files (x86)"):
+                with self.subTest(system=system, folder=program_files_name):
+                    for name in ("Program Files", "Program Files (x86)"):
+                        path = os_bookworm_path(
+                            system, self.home, self.windows_root, name
+                        )
+                        if op.exists(path):
+                            shutil.rmtree(path)
+                    expected = self.stub_os_install(system, program_files_name)
+                    system_patch, drive_patch = self.patch_os(system)
+                    with system_patch, drive_patch:
+                        loaded = self.config_io.load_config()
+                    self.assertEqual(Path(loaded["gamePath"]), Path(expected))
+
+    def test_no_valid_path_returns_empty(self):
+        missing = op.join(self.home, "missing-config-game")
+        self.config_io.save_config({"gamePath": missing})
+        for system in SUPPORTED_SYSTEMS:
+            with self.subTest(system=system):
+                system_patch, drive_patch = self.patch_os(system)
+                with system_patch, drive_patch:
+                    loaded = self.config_io.load_config()
+                    found = utils.find_os_game_path()
+                self.assertIsNone(found)
+                self.assertEqual(loaded["gamePath"], "")
+                self.assertFalse(utils.is_game_path_valid(loaded["gamePath"]))
 
 
 class ConfigIoTests(unittest.TestCase):
@@ -285,10 +280,12 @@ class ConfigIoTests(unittest.TestCase):
         self.assertEqual(Path(self.config_io.CONFIG_FILE), expected)
         self.assertFalse(str(self.config_io.CONFIG_FILE).startswith(str(REAL_HOME) + os.sep))
 
-    def test_load_config_without_file_uses_defaults(self):
+    def test_load_config_without_file_resolves_or_stays_empty(self):
         loaded = self.config_io.load_config()
         self.assertIn("gamePath", loaded)
         self.assertFalse(Path(self.config_io.CONFIG_FILE).exists())
+        if loaded["gamePath"]:
+            self.assertTrue(utils.is_game_path_valid(loaded["gamePath"]))
 
     def test_save_and_load_config_round_trip(self):
         game = op.join(self._tmpdir.name, "game")
@@ -366,6 +363,25 @@ class CliAutoDefineTests(unittest.TestCase):
             temp_config = Path(home, ".cookworm", "config.yaml")
             if temp_config.exists():
                 self.assertTrue(str(temp_config).startswith(home))
+            self.assertEqual(real_config_snapshot(), snapshot)
+
+    def test_cli_exits_cleanly_when_no_valid_path(self):
+        snapshot = real_config_snapshot()
+        with tempfile.TemporaryDirectory() as home:
+            result = subprocess.run(
+                cookworm_command() + ["-b"],
+                cwd=home,
+                env=isolated_env(home),
+                capture_output=True,
+                timeout=60,
+            )
+            stdout = result.stdout.decode("utf-8", errors="replace")
+            stderr = result.stderr.decode("utf-8", errors="replace")
+            combined = stdout + stderr
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("Traceback", combined)
+            self.assertIn("Game path not found", combined)
+            self.assertIn("Try specifying the game path manually", combined)
             self.assertEqual(real_config_snapshot(), snapshot)
 
 
@@ -468,6 +484,47 @@ class GuiSmokeTests(unittest.TestCase):
             self.assertGreater(icon.height(), 0)
         finally:
             root.destroy()
+
+    def test_gui_asks_for_path_when_none_is_valid(self):
+        reason = tk_unavailable_reason()
+        if reason:
+            self.skipTest(reason)
+
+        snapshot = real_config_snapshot()
+        old_home = os.environ.get("HOME")
+        old_userprofile = os.environ.get("USERPROFILE")
+        GUI_ASKED.clear()
+        with tempfile.TemporaryDirectory() as home:
+            stub = op.join(home, "picked-game")
+            make_stub_game(stub, "aardvark" + CRLF, CRLF)
+            os.environ["HOME"] = home
+            os.environ["USERPROFILE"] = home
+            importlib.reload(config_io)
+            config_io.game_path_specified = None
+            global GUI_PICKED_PATH
+            GUI_PICKED_PATH = stub
+            editor = None
+
+            try:
+                with patch("cookworm.gui.config_io", config_io):
+                    with patch("cookworm.gui.filedialog.askdirectory", fake_askdirectory):
+                        with patch("cookworm.gui.Editor.mainloop", return_value=None):
+                            editor = gui.Editor()
+                self.assertTrue(GUI_ASKED, "GUI did not ask for a game directory")
+                self.assertEqual(editor.game_path, stub)
+            finally:
+                if editor is not None:
+                    editor.destroy()
+                if old_home is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old_home
+                if old_userprofile is None:
+                    os.environ.pop("USERPROFILE", None)
+                else:
+                    os.environ["USERPROFILE"] = old_userprofile
+                importlib.reload(config_io)
+                self.assertEqual(real_config_snapshot(), snapshot)
 
 
 if __name__ == "__main__":

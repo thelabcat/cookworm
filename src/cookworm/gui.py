@@ -924,7 +924,8 @@ class Editor(tk.Tk):
         while select:
             while True:  # Keep asking for an input
                 response = filedialog.askdirectory(
-                    title="Game directory", initialdir=utils.deepest_valid_path(self.game_path)
+                    title="Game directory",
+                    initialdir=utils.deepest_valid_path(self.game_path or ""),
                 )
 
                 # We got a response, so break the loop.
